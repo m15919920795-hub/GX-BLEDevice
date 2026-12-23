@@ -11,9 +11,11 @@
 		A10000000000000000000102 /* GXAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000202 /* GXAppDelegate.m */; };
 		A10000000000000000000103 /* GXSceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000204 /* GXSceneDelegate.m */; };
 		A10000000000000000000104 /* GXBLEScanner.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000206 /* GXBLEScanner.m */; };
+		A10000000000000000000114 /* GXBLEWiFiClient.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000222 /* GXBLEWiFiClient.m */; };
 		A10000000000000000000105 /* GXWiFiConnector.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000208 /* GXWiFiConnector.m */; };
 		A10000000000000000000106 /* GXDeviceConnectionCoordinator.m in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000020A /* GXDeviceConnectionCoordinator.m */; };
 		A10000000000000000000107 /* GXConnectionViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000020C /* GXConnectionViewController.m */; };
+		A10000000000000000000115 /* GXBLESettingsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000225 /* GXBLESettingsViewController.m */; };
 		A10000000000000000000108 /* CoreBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000210 /* CoreBluetooth.framework */; };
 		A10000000000000000000109 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000211 /* NetworkExtension.framework */; };
 		A1000000000000000000010A /* CocoaAsyncSocket in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000902 /* CocoaAsyncSocket */; };
@@ -35,13 +37,18 @@
 		A10000000000000000000204 /* GXSceneDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXSceneDelegate.m; sourceTree = "<group>"; };
 		A10000000000000000000205 /* GXSceneDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXSceneDelegate.h; sourceTree = "<group>"; };
 		A10000000000000000000206 /* GXBLEScanner.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXBLEScanner.m; sourceTree = "<group>"; };
+		A10000000000000000000222 /* GXBLEWiFiClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXBLEWiFiClient.m; sourceTree = "<group>"; };
 		A10000000000000000000207 /* GXBLEScanner.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXBLEScanner.h; sourceTree = "<group>"; };
+		A10000000000000000000223 /* GXBLEWiFiClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXBLEWiFiClient.h; sourceTree = "<group>"; };
+		A10000000000000000000224 /* GXBLEFrame.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXBLEFrame.h; sourceTree = "<group>"; };
 		A10000000000000000000208 /* GXWiFiConnector.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXWiFiConnector.m; sourceTree = "<group>"; };
 		A10000000000000000000209 /* GXWiFiConnector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXWiFiConnector.h; sourceTree = "<group>"; };
 		A1000000000000000000020A /* GXDeviceConnectionCoordinator.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXDeviceConnectionCoordinator.m; sourceTree = "<group>"; };
 		A1000000000000000000020B /* GXDeviceConnectionCoordinator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXDeviceConnectionCoordinator.h; sourceTree = "<group>"; };
 		A1000000000000000000020C /* GXConnectionViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXConnectionViewController.m; sourceTree = "<group>"; };
+		A10000000000000000000225 /* GXBLESettingsViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GXBLESettingsViewController.m; sourceTree = "<group>"; };
 		A1000000000000000000020D /* GXConnectionViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXConnectionViewController.h; sourceTree = "<group>"; };
+		A10000000000000000000226 /* GXBLESettingsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GXBLESettingsViewController.h; sourceTree = "<group>"; };
 		A1000000000000000000020E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1000000000000000000020F /* GX-BLEDevice.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "GX-BLEDevice.entitlements"; sourceTree = "<group>"; };
 		A10000000000000000000210 /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
@@ -120,7 +127,10 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000207 /* GXBLEScanner.h */,
+				A10000000000000000000223 /* GXBLEWiFiClient.h */,
+				A10000000000000000000224 /* GXBLEFrame.h */,
 				A10000000000000000000206 /* GXBLEScanner.m */,
+				A10000000000000000000222 /* GXBLEWiFiClient.m */,
 			);
 			path = Bluetooth;
 			sourceTree = "<group>";
@@ -149,7 +159,9 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000020D /* GXConnectionViewController.h */,
+				A10000000000000000000226 /* GXBLESettingsViewController.h */,
 				A1000000000000000000020C /* GXConnectionViewController.m */,
+				A10000000000000000000225 /* GXBLESettingsViewController.m */,
 				A1000000000000000000021A /* GXImagePreviewViewController.h */,
 				A10000000000000000000219 /* GXImagePreviewViewController.m */,
 			);
@@ -293,9 +305,11 @@
 				A10000000000000000000102 /* GXAppDelegate.m in Sources */,
 				A10000000000000000000103 /* GXSceneDelegate.m in Sources */,
 				A10000000000000000000104 /* GXBLEScanner.m in Sources */,
+				A10000000000000000000114 /* GXBLEWiFiClient.m in Sources */,
 				A10000000000000000000105 /* GXWiFiConnector.m in Sources */,
 				A10000000000000000000106 /* GXDeviceConnectionCoordinator.m in Sources */,
 				A10000000000000000000107 /* GXConnectionViewController.m in Sources */,
+				A10000000000000000000115 /* GXBLESettingsViewController.m in Sources */,
 				A1000000000000000000010D /* BKUDPImageManager.m in Sources */,
 				A1000000000000000000010E /* BKUDPImagePacket.c in Sources */,
 				A1000000000000000000010F /* GXImagePreviewViewController.m in Sources */,

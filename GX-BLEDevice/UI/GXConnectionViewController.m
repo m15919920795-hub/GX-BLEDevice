@@ -2,6 +2,7 @@
 
 #import "BKUDPCommandManager.h"
 #import "GXBLEScanner.h"
+#import "GXBLESettingsViewController.h"
 #import "GXDeviceConnectionCoordinator.h"
 #import "GXImagePreviewViewController.h"
 #import "GXWiFiConnector.h"
@@ -79,17 +80,31 @@
     previewHeight.priority = UILayoutPriorityDefaultHigh;
     previewHeight.active = YES;
 
+    UIButton *settings = [UIButton buttonWithType:UIButtonTypeSystem];
+    [settings setTitle:@"蓝牙 Wi-Fi 设置" forState:UIControlStateNormal];
+    [settings addTarget:self action:@selector(openBLESettings) forControlEvents:UIControlEventTouchUpInside];
+    [settings.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+
     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[
         titleLabel,
         self.statusLabel,
         self.connectButton,
         self.previewButton,
+        settings,
     ]];
     content.translatesAutoresizingMaskIntoConstraints = NO;
     content.axis = UILayoutConstraintAxisVertical;
     content.spacing = 16;
 
     [self embedContentInScrollView:content];
+}
+
+- (void)openBLESettings {
+    if (!self.connectButton.enabled || self.presentedViewController) return;
+    GXBLESettingsViewController *page = [[GXBLESettingsViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:page];
+    nav.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:nav animated:YES completion:nil];
 }
 
 // 横屏下保持内容居中，文字放大后仍然可以滚动到连接按钮。
