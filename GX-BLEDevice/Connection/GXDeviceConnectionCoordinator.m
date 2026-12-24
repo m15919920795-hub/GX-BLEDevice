@@ -1,12 +1,14 @@
 #import "GXDeviceConnectionCoordinator.h"
 
 #import "GXBLEScanner.h"
+#import "GXBLEWiFiClient.h"
 #import "GXWiFiConnector.h"
 
 static NSString * const GXDeviceGatewayAddress = @"192.168.18.1";
 
 @interface GXDeviceConnectionCoordinator ()
 
+@property (nonatomic, strong) GXBLEWiFiClient *client;
 @property (nonatomic, strong) GXBLEScanner *scanner;
 @property (nonatomic, strong) GXWiFiConnector *wifiConnector;
 
@@ -17,6 +19,7 @@ static NSString * const GXDeviceGatewayAddress = @"192.168.18.1";
 - (instancetype)init {
     self = [super init];
     if (self != nil) {
+        _client = [[GXBLEWiFiClient alloc] init];
         _scanner = [[GXBLEScanner alloc] init];
         _wifiConnector = [[GXWiFiConnector alloc] init];
     }
@@ -29,42 +32,34 @@ static NSString * const GXDeviceGatewayAddress = @"192.168.18.1";
     }];
 }
 
-// 设备加入 Wi-Fi 后会关闭蓝牙广播，先检查当前网关再决定是否扫描。
 - (void)connectToNearestDeviceWithProgress:(GXDeviceConnectionProgress)progress
                                completion:(GXDeviceConnectionCompletion)completion {
-    progress(@"正在检查设备 Wi-Fi…");
-    __weak typeof(self) weakSelf = self;
-
-    [self readConnectedDeviceWithCompletion:^(NSString * _Nullable gatewayAddress) {
-        if (gatewayAddress != nil) {
-            completion(gatewayAddress, nil);
-            return;
-        }
-
-        [weakSelf scanAndJoinWithProgress:progress completion:completion];
-    }];
-}
-
-- (void)scanAndJoinWithProgress:(GXDeviceConnectionProgress)progress
-                     completion:(GXDeviceConnectionCompletion)completion {
     progress(@"正在搜索附近的设备…");
     __weak typeof(self) weakSelf = self;
-
-    [self.scanner scanForNearestDeviceWithCompletion:^(NSString * _Nullable ssid, NSError * _Nullable scanError) {
-        if (ssid == nil) {
-            completion(nil, scanError);
+    [self.scanner scanForNearestDeviceWithCompletion:^(CBCentralManager *central, CBPeripheral *device, NSError *error) {
+        if (!device) {
+            completion(nil, error);
             return;
         }
 
-        GXDeviceConnectionCoordinator *coordinator = weakSelf;
-        if (coordinator == nil) {
-            return;
-        }
-
-        progress([NSString stringWithFormat:@"正在加入 %@…", ssid]);
-        [coordinator.wifiConnector joinOpenNetworkWithSSID:ssid
+        GXBLEWiFiClient *client = weakSelf.client;
+        client.onChange = progress;
+        [client readCredentialsFromDevice:device central:central
+                               completion:^(NSString *ssid, NSString *password, NSString *failure) {
+            weakSelf.client.onChange = nil;
+            if (failure) {
+                NSError *readError = [NSError errorWithDomain:GXBLEScanErrorDomain
+                                                        code:GXBLEScanErrorReadFailed
+                                                    userInfo:@{ NSLocalizedDescriptionKey: failure }];
+                completion(nil, readError);
+                return;
+            }
+            progress([NSString stringWithFormat:@"正在加入 %@…", ssid]);
+            [weakSelf.wifiConnector joinNetworkWithSSID:ssid
+                                             passphrase:password
                                 expectedGatewayAddress:GXDeviceGatewayAddress
                                             completion:completion];
+        }];
     }];
 }
 

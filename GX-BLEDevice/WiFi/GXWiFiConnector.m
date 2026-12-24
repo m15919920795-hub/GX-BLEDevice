@@ -49,6 +49,8 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
 @property (nonatomic, copy, nullable) NSString *currentGatewayAddress;
 @property (nonatomic, copy, nullable) GXWiFiConnectionCompletion completion;
 @property (nonatomic) BOOL waitingForGateway;
+@property (nonatomic, copy, nullable) NSString *expectedSSID;
+@property (nonatomic) BOOL checkingSSID;
 
 @end
 
@@ -94,9 +96,10 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
     });
 }
 
-- (void)joinOpenNetworkWithSSID:(NSString *)ssid
-         expectedGatewayAddress:(NSString *)expectedGatewayAddress
-                   completion:(GXWiFiConnectionCompletion)completion {
+- (void)joinNetworkWithSSID:(NSString *)ssid
+                 passphrase:(NSString *)passphrase
+     expectedGatewayAddress:(NSString *)expectedGatewayAddress
+                 completion:(GXWiFiConnectionCompletion)completion {
     if (self.gatewayMonitor != nil) {
         completion(nil, GXWiFiError(GXWiFiErrorJoinFailed, @"正在处理上一次 Wi-Fi 加入请求。"));
         return;
@@ -105,6 +108,7 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
     nw_path_monitor_t monitor = nw_path_monitor_create_with_type(nw_interface_type_wifi);
     self.gatewayMonitor = monitor;
     self.expectedGatewayAddress = expectedGatewayAddress;
+    self.expectedSSID = ssid;
     self.completion = completion;
 
     __weak typeof(self) weakSelf = self;
@@ -122,13 +126,18 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
     nw_path_monitor_set_queue(monitor, dispatch_get_main_queue());
     nw_path_monitor_start(monitor);
 
-    [self applyConfigurationForSSID:ssid];
+    [self applyConfigurationForSSID:ssid passphrase:passphrase];
 }
 
 // 系统接受加入请求后，再用 Wi-Fi 路由核对是否已经切换到设备。
-- (void)applyConfigurationForSSID:(NSString *)ssid {
+- (void)applyConfigurationForSSID:(NSString *)ssid passphrase:(NSString *)passphrase {
     nw_path_monitor_t monitor = self.gatewayMonitor;
-    NEHotspotConfiguration *configuration = [[NEHotspotConfiguration alloc] initWithSSID:ssid];
+    NEHotspotConfiguration *configuration;
+    if (passphrase.length) {
+        configuration = [[NEHotspotConfiguration alloc] initWithSSID:ssid passphrase:passphrase isWEP:NO];
+    } else {
+        configuration = [[NEHotspotConfiguration alloc] initWithSSID:ssid];
+    }
     configuration.joinOnce = YES;
 
     __weak typeof(self) weakSelf = self;
@@ -183,6 +192,8 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
         NSError *error;
         if (gatewayAddress == nil) {
             error = GXWiFiError(GXWiFiErrorGatewayUnavailable, @"iOS 暂未提供当前 Wi-Fi 的 IPv4 网关。");
+        } else if ([gatewayAddress isEqualToString:connector.expectedGatewayAddress]) {
+            error = GXWiFiError(GXWiFiErrorJoinFailed, @"未能确认已加入目标 Wi-Fi，请检查设备热点后重试。");
         } else {
             NSString *message = [NSString stringWithFormat:@"当前 Wi-Fi 网关是 %@，设备网关应为 %@。",
                                  gatewayAddress, connector.expectedGatewayAddress];
@@ -194,10 +205,28 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
 }
 
 - (void)finishIfExpectedGatewayAvailable {
-    NSString *gatewayAddress = self.currentGatewayAddress;
-    if (self.waitingForGateway && [gatewayAddress isEqualToString:self.expectedGatewayAddress]) {
-        [self finishWithGatewayAddress:gatewayAddress error:nil];
-    }
+    if (!self.waitingForGateway || self.checkingSSID ||
+        ![self.currentGatewayAddress isEqualToString:self.expectedGatewayAddress]) return;
+
+    // 多台相机可能共用同一个网关，等待 iOS 切换到蓝牙读出的 SSID。
+    self.checkingSSID = YES;
+    nw_path_monitor_t monitor = self.gatewayMonitor;
+    __weak typeof(self) weakSelf = self;
+    [NEHotspotNetwork fetchCurrentWithCompletionHandler:^(NEHotspotNetwork *network) {
+        GXWiFiConnector *connector = weakSelf;
+        if (connector.gatewayMonitor != monitor) return;
+        if ([network.SSID isEqualToString:connector.expectedSSID] &&
+            [connector.currentGatewayAddress isEqualToString:connector.expectedGatewayAddress]) {
+            [connector finishWithGatewayAddress:connector.currentGatewayAddress error:nil];
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            GXWiFiConnector *current = weakSelf;
+            if (current.gatewayMonitor != monitor) return;
+            current.checkingSSID = NO;
+            [current finishIfExpectedGatewayAvailable];
+        });
+    }];
 }
 
 // 先关闭本次路由监听，再向界面返回结果，允许用户安全地重新搜索。
@@ -212,6 +241,8 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
     self.completion = nil;
     self.gatewayMonitor = nil;
     self.expectedGatewayAddress = nil;
+    self.expectedSSID = nil;
+    self.checkingSSID = NO;
     self.currentGatewayAddress = nil;
     self.waitingForGateway = NO;
     nw_path_monitor_cancel(monitor);

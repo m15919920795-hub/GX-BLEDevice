@@ -59,7 +59,7 @@
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
 
     self.connectButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [self.connectButton setTitle:@"搜索并连接" forState:UIControlStateNormal];
+    [self.connectButton setTitle:@"搜索特定设备" forState:UIControlStateNormal];
     [self.connectButton addTarget:self
                            action:@selector(connectButtonTapped:)
                  forControlEvents:UIControlEventTouchUpInside];

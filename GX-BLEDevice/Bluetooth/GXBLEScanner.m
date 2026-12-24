@@ -1,4 +1,5 @@
 #import "GXBLEScanner.h"
+#import "GXBLEWiFiClient.h"
 
 #import <CoreBluetooth/CoreBluetooth.h>
 
@@ -10,7 +11,7 @@ static const NSInteger GXUnavailableRSSI = 127;
 
 @interface GXBLEScanCandidate : NSObject
 
-@property (nonatomic, copy) NSString *ssid;
+@property (nonatomic, strong) CBPeripheral *device;
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *RSSISamples;
 
 - (double)medianRSSI;
@@ -120,7 +121,7 @@ static const NSInteger GXUnavailableRSSI = 127;
     });
 }
 
-// Local Name 由固件设为完整 SSID。用广播值筛选，并按外设标识归集 RSSI。
+// 广播只用于发现设备，Wi-Fi 名称由连接后的查询应答提供。
 - (void)centralManager:(CBCentralManager *)central
 didDiscoverPeripheral:(CBPeripheral *)peripheral
     advertisementData:(NSDictionary<NSString *, id> *)advertisementData
@@ -130,25 +131,20 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
     }
 
     GXBLEScanCandidate *candidate = self.candidates[peripheral.identifier];
-    NSString *localName = advertisementData[CBAdvertisementDataLocalNameKey];
-
-    if (localName != nil) {
-        BOOL matchesDevice = [localName hasPrefix:GXDeviceNamePrefix]
-            && localName.length > GXDeviceNamePrefix.length
-            && [localName lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 32;
-
-        if (!matchesDevice) {
+    NSNumber *connectable = advertisementData[CBAdvertisementDataIsConnectable];
+    if (connectable && !connectable.boolValue) return;
+    if (!candidate) {
+        NSString *name = advertisementData[CBAdvertisementDataLocalNameKey] ?: peripheral.name;
+        NSArray *services = advertisementData[CBAdvertisementDataServiceUUIDsKey];
+        if (![name hasPrefix:GXDeviceNamePrefix] && ![services containsObject:GXBLEWiFiClient.serviceUUID]) {
             return;
         }
 
-        if (![candidate.ssid isEqualToString:localName]) {
-            candidate = [[GXBLEScanCandidate alloc] init];
-            candidate.ssid = localName;
-            candidate.RSSISamples = [NSMutableArray array];
-            self.candidates[peripheral.identifier] = candidate;
-        }
+        candidate = [[GXBLEScanCandidate alloc] init];
+        candidate.device = peripheral;
+        candidate.RSSISamples = [NSMutableArray array];
+        self.candidates[peripheral.identifier] = candidate;
     }
-
     [candidate.RSSISamples addObject:RSSI];
 }
 
@@ -159,7 +155,7 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
     for (GXBLEScanCandidate *candidate in self.candidates.objectEnumerator) {
         double medianRSSI = [candidate medianRSSI];
         BOOL winsTie = strongest != nil && medianRSSI == strongestRSSI
-            && [candidate.ssid compare:strongest.ssid options:NSLiteralSearch] == NSOrderedAscending;
+            && [candidate.device.identifier.UUIDString compare:strongest.device.identifier.UUIDString options:NSLiteralSearch] == NSOrderedAscending;
 
         if (strongest == nil || medianRSSI > strongestRSSI || winsTie) {
             strongest = candidate;
@@ -173,18 +169,18 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
         return;
     }
 
-    [self finishWithSSID:strongest.ssid error:nil];
+    [self finishWithDevice:strongest.device error:nil];
 }
 
 - (void)finishWithErrorCode:(GXBLEScanErrorCode)code message:(NSString *)message {
     NSError *error = [NSError errorWithDomain:GXBLEScanErrorDomain
                                          code:code
                                      userInfo:@{ NSLocalizedDescriptionKey: message }];
-    [self finishWithSSID:nil error:error];
+    [self finishWithDevice:nil error:error];
 }
 
 // 先停止扫描并清理本次数据，再回调上层，用户可以安全地重新搜索。
-- (void)finishWithSSID:(NSString * _Nullable)ssid error:(NSError * _Nullable)error {
+- (void)finishWithDevice:(CBPeripheral * _Nullable)device error:(NSError * _Nullable)error {
     GXBLEScanCompletion completion = self.completion;
     self.completion = nil;
     self.scanIdentifier = nil;
@@ -195,8 +191,11 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
 
     self.scanning = NO;
     [self.candidates removeAllObjects];
+    CBCentralManager *central = self.centralManager;
+    central.delegate = nil;
+    self.centralManager = nil;
     if (completion != nil) {
-        completion(ssid, error);
+        completion(device ? central : nil, device, error);
     }
 }
 

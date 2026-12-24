@@ -23,7 +23,7 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>用于搜索附近的 FPV 设备并读取其 Wi-Fi 名称。</string>
+    <string>用于搜索附近的 FPV 设备并读取其 Wi-Fi 名称和密码，以连接设备热点并查看图像。</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_lnp._tcp.</string>

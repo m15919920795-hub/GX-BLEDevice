@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+@class CBCentralManager, CBPeripheral;
+
 NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT NSErrorDomain const GXBLEScanErrorDomain;
@@ -10,13 +12,16 @@ typedef NS_ENUM(NSInteger, GXBLEScanErrorCode) {
     GXBLEScanErrorUnsupported,
     GXBLEScanErrorInterrupted,
     GXBLEScanErrorNoDevice,
+    GXBLEScanErrorReadFailed,
 };
 
-typedef void (^GXBLEScanCompletion)(NSString * _Nullable ssid, NSError * _Nullable error);
+typedef void (^GXBLEScanCompletion)(CBCentralManager * _Nullable central,
+                                    CBPeripheral * _Nullable device,
+                                    NSError * _Nullable error);
 
 @interface GXBLEScanner : NSObject
 
-// 在主线程启动一次扫描，并在主线程返回选中设备的完整广播名称。
+// 扫描成功后将管理器和选中的外设交给调用方连接。
 - (void)scanForNearestDeviceWithCompletion:(GXBLEScanCompletion)completion;
 
 @end

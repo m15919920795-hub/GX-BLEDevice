@@ -24,7 +24,11 @@ static CBUUID *GXUUID(NSString *suffix) {
     NSUInteger _sent;
     BOOL _waitingForWrite;
     BOOL _subscribed;
+    GXCredentialsCompletion _credentialsCompletion;
+    NSString *_ssid;
 }
+
++ (CBUUID *)serviceUUID { return GXUUID(@"BBAA"); }
 
 - (NSArray<NSString *> *)devices { return [_names copy]; }
 - (BOOL)ready { return _subscribed; }
@@ -40,6 +44,8 @@ static CBUUID *GXUUID(NSString *suffix) {
         if (_device) [_central cancelPeripheralConnection:_device];
     }
     _central = nil;
+    _credentialsCompletion = nil;
+    _ssid = nil;
     _subscribed = NO;
     _device = nil;
     _found = nil;
@@ -52,8 +58,10 @@ static CBUUID *GXUUID(NSString *suffix) {
 }
 
 - (void)disconnect:(NSString *)reason {
+    GXCredentialsCompletion completion = _credentialsCompletion;
     [self stop];
-    self.onChange(reason);
+    if (completion) completion(nil, nil, reason);
+    else self.onChange(reason);
 }
 
 - (void)scan {
@@ -95,7 +103,25 @@ static CBUUID *GXUUID(NSString *suffix) {
 - (void)connectAtIndex:(NSUInteger)index {
     if (_device || index >= _found.count) return;
     [_central stopScan];
-    _device = _found[index];
+    [self connectDevice:_found[index]];
+}
+
+- (void)readCredentialsFromDevice:(CBPeripheral *)device
+                          central:(CBCentralManager *)central
+                       completion:(GXCredentialsCompletion)completion {
+    [self stop];
+    _credentialsCompletion = [completion copy];
+    _central = central;
+    _central.delegate = self;
+    if (_central.state != CBManagerStatePoweredOn) {
+        [self disconnect:@"蓝牙不可用，请重新搜索"];
+        return;
+    }
+    [self connectDevice:device];
+}
+
+- (void)connectDevice:(CBPeripheral *)device {
+    _device = device;
     _device.delegate = self;
     [_central connectPeripheral:_device options:nil];
     self.onChange(@"正在连接并开启通知…");
@@ -150,7 +176,12 @@ static CBUUID *GXUUID(NSString *suffix) {
         return;
     }
     [_timer invalidate];
+    if (_subscribed) return;
     _subscribed = YES;
+    if (_credentialsCompletion) {
+        [self send:GXReadName value:nil];
+        return;
+    }
     self.onChange(@"已连接，可以读取或设置 Wi-Fi");
 }
 
@@ -188,7 +219,11 @@ static CBUUID *GXUUID(NSString *suffix) {
     _attempt++;
     _received = [NSMutableData data];
     _sent = 0;
-    self.onChange([NSString stringWithFormat:@"等待设备应答（%lu/3）", (unsigned long)_attempt]);
+    NSString *action = @"等待设备应答";
+    if (_credentialsCompletion) {
+        action = _command == GXReadName ? @"正在读取 Wi-Fi 名称" : @"正在读取 Wi-Fi 密码";
+    }
+    self.onChange([NSString stringWithFormat:@"%@（%lu/3）", action, (unsigned long)_attempt]);
     __weak typeof(self) weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
         [weakSelf timedOut];
@@ -265,14 +300,39 @@ static CBUUID *GXUUID(NSString *suffix) {
             value = [[NSString alloc] initWithBytes:data length:count encoding:NSUTF8StringEncoding];
         }
     }
+    if (value && _credentialsCompletion) {
+        if (_command == GXReadName && !value.length) {
+            [self disconnect:@"设备返回的 Wi-Fi 名称为空，请检查设备设置"];
+            return;
+        }
+        if (_command == GXReadName) {
+            _ssid = value;
+            [self clearRequest];
+            [self send:GXReadPassword value:nil];
+        } else {
+            GXCredentialsCompletion completion = _credentialsCompletion;
+            NSString *ssid = _ssid;
+            [self stop];
+            completion(ssid, value, nil);
+        }
+        return;
+    }
     if (value) self.onRead(_command, value);
     [self finish:value ? @"读取成功" : @"设备返回的数据格式错误"];
 }
 
-- (void)finish:(NSString *)message {
+- (void)clearRequest {
     [_timer invalidate];
     _request = nil;
     _received = nil;
+}
+
+- (void)finish:(NSString *)message {
+    if (_credentialsCompletion) {
+        [self disconnect:message];
+        return;
+    }
+    [self clearRequest];
     self.onChange(message);
 }
 @end

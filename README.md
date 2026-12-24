@@ -6,16 +6,14 @@
 
 1. 在 Xcode 打开 `GX-BLEDevice.xcodeproj`，等待软件包解析完成。工程通过 Swift Package Manager 依赖 CocoaAsyncSocket 7.6.5。
 2. 在 GX-BLEDevice target 的 Signing & Capabilities 中选择自己的 Apple Developer Team。如有签名冲突，改用该团队下可用的唯一 Bundle Identifier。签名需要包含 Hotspot Configuration 和 Access Wi-Fi Information。
-3. 选择 iPhone 真机运行。首次打开时，App 会尝试通过临时 Bonjour 服务触发本地网络权限提示。打开设备电源，点击「搜索并连接」，按 iOS 提示确认加入 Wi-Fi。
+3. 选择 iPhone 真机运行。首次打开时，App 会尝试通过临时 Bonjour 服务触发本地网络权限提示。打开设备电源，点击「搜索特定设备」，按 iOS 提示确认加入 Wi-Fi。
 
 ## 连接流程
 
-`GXConnectionViewController` 显示连接进度，`GXDeviceConnectionCoordinator` 先检查当前联网状态。
-
-1. 首页和「搜索并连接」先读取当前 Wi-Fi 的 IPv4 网关。如果是 `192.168.18.1`，首页提供「查看图像」入口。点击「搜索并连接」会直接打开预览。
-2. 未连接设备时，`GXBLEScanner` 扫描约 3 秒，把以 `FPV-Drone-` 开头的完整 BLE 广播 Local Name 作为 SSID。按设备累计有效 RSSI，以中位数最高的设备为目标。蓝牙关闭与 App 无蓝牙权限分别提示。
-3. `GXWiFiConnector` 用完整 SSID 申请临时加入开放热点。收到系统回调后，最多等 10 秒让路由更新到设备网关，确认后直接打开预览。连接面向前台使用，锁屏、退出 App 或切换网络时，iOS 可能终止这次临时连接。
-4. 手动点「查看图像」时会重新核对网关。进入预览后，通过 UDP 7080 获取图像 Key，再由 `BKUDPImageManager` 通过 UDP 7070 接收 JPEG。如果首次打开 App 时未出现本地网络提示，按 iOS 在首次网络访问时显示的提示授权。
+1. 点击「搜索特定设备」后扫描约 3 秒。候选设备须广播 `FPV-Drone-` 前缀名称或 BK7252N 的 BBAA 服务。按有效 RSSI 中位数选择信号最强的一台。
+2. 连接选中的外设，订阅 BB02 通知，通过 BB01 依次查询 Wi-Fi 名称（A1）和密码（A2）。任一查询失败会提示重试。只有设备明确返回空密码时才按开放热点处理。
+3. 读取成功后断开蓝牙，向 iOS 申请临时加入目标热点。系统确认后最多等待 10 秒，核对 SSID 和网关 `192.168.18.1`，匹配后自动打开预览。
+4. 已连接热点的设备可能关闭蓝牙广播，首页可直接点「查看图像」，此时会重新核对网关。进入预览后，通过 UDP 7080 获取图像 Key，再由 `BKUDPImageManager` 通过 UDP 7070 接收 JPEG。如果首次打开 App 时未出现本地网络提示，按 iOS 在首次网络访问时显示的提示授权。
 
 ## UDP 指令
 
@@ -39,7 +37,7 @@
 
 ## 真机验收
 
-- 单台设备开机后，点「搜索并连接」，确认加入热点后自动进入全屏预览。
+- 单台设备开机后，点「搜索特定设备」，分别验证带密码和开放热点，确认加入后自动进入全屏预览。另测广播名与 SSID 不同的设备。
 - 从 iPhone 设置先加入设备热点，等设备关闭蓝牙广播，再回到 App，确认首页直接出现「查看图像」。切到其他 Wi-Fi 后，确认需要重新连接设备。
 - 点击「查看图像」，确认取得 Key 后预览能收到 JPEG。确认同一次预览里重试时复用 Key，切到后台后回到首页，重新进入时先重新获取 Key。
 - 两台设备同时开机，把其中一台放在手机附近，检查是否选择 RSSI 更强的一台。
