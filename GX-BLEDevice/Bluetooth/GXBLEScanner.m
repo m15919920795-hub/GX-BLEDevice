@@ -1,11 +1,10 @@
 #import "GXBLEScanner.h"
-#import "GXBLEWiFiClient.h"
 
 #import <CoreBluetooth/CoreBluetooth.h>
 
 NSErrorDomain const GXBLEScanErrorDomain = @"GXBLEScanErrorDomain";
 
-static NSString * const GXDeviceNamePrefix = @"FPV-Drone";
+static NSString * const GXDeviceNameKeyword = @"FPV-Drone";
 static const NSTimeInterval GXScanDuration = 2.0;
 static const NSInteger GXUnavailableRSSI = 127;
 
@@ -13,7 +12,6 @@ static const NSInteger GXUnavailableRSSI = 127;
 
 @property (nonatomic, strong) CBPeripheral *device;
 @property (nonatomic, copy) NSString *localName;
-@property (nonatomic) BOOL advertisesWiFiService;
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *RSSISamples;
 
 - (double)medianRSSI;
@@ -123,7 +121,7 @@ static const NSInteger GXUnavailableRSSI = 127;
     });
 }
 
-// 同一外设的 Local Name 和服务 UUID 可能分次上报，按外设标识归集。
+// 按外设标识归集广播名称和信号强度。
 - (void)centralManager:(CBCentralManager *)central
 didDiscoverPeripheral:(CBPeripheral *)peripheral
     advertisementData:(NSDictionary<NSString *, id> *)advertisementData
@@ -142,10 +140,6 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
         self.candidates[peripheral.identifier] = candidate;
     }
 
-    NSArray *services = advertisementData[CBAdvertisementDataServiceUUIDsKey];
-    if ([services containsObject:GXBLEWiFiClient.serviceUUID]) {
-        candidate.advertisesWiFiService = YES;
-    }
     NSString *localName = advertisementData[CBAdvertisementDataLocalNameKey];
     if (localName.length && [localName lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 32) {
         candidate.localName = localName;
@@ -160,11 +154,7 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
     double strongestRSSI = 0.0;
 
     for (GXBLEScanCandidate *candidate in self.candidates.objectEnumerator) {
-        NSString *name = candidate.localName;
-        if (!name.length || !candidate.RSSISamples.count) continue;
-        // 固件允许编号直接跟在 Drone 后面，也允许用连字符分隔。
-        if ([name isEqualToString:GXDeviceNamePrefix] || [name isEqualToString:@"FPV-Drone-"]) continue;
-        if (![name hasPrefix:GXDeviceNamePrefix] && !candidate.advertisesWiFiService) continue;
+        if (!candidate.RSSISamples.count || ![candidate.localName containsString:GXDeviceNameKeyword]) continue;
 
         double medianRSSI = [candidate medianRSSI];
         BOOL winsTie = strongest != nil && medianRSSI == strongestRSSI
@@ -178,7 +168,7 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
 
     if (strongest == nil) {
         [self finishWithErrorCode:GXBLEScanErrorNoDevice
-                         message:@"未找到广播完整 Wi-Fi 名称的 FPV 设备，请确认设备已开机后重试。"];
+                         message:@"未找到 Wi-Fi 名称包含 FPV-Drone 的设备，请确认设备已开机后重试。"];
         return;
     }
 
