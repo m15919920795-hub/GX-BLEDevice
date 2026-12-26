@@ -5,7 +5,7 @@
 
 NSErrorDomain const GXBLEScanErrorDomain = @"GXBLEScanErrorDomain";
 
-static NSString * const GXDeviceNamePrefix = @"FPV-Drone-";
+static NSString * const GXDeviceNamePrefix = @"FPV-Drone";
 static const NSTimeInterval GXScanDuration = 2.0;
 static const NSInteger GXUnavailableRSSI = 127;
 
@@ -161,7 +161,9 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
 
     for (GXBLEScanCandidate *candidate in self.candidates.objectEnumerator) {
         NSString *name = candidate.localName;
-        if (!name.length || !candidate.RSSISamples.count || [name isEqualToString:GXDeviceNamePrefix]) continue;
+        if (!name.length || !candidate.RSSISamples.count) continue;
+        // 固件允许编号直接跟在 Drone 后面，也允许用连字符分隔。
+        if ([name isEqualToString:GXDeviceNamePrefix] || [name isEqualToString:@"FPV-Drone-"]) continue;
         if (![name hasPrefix:GXDeviceNamePrefix] && !candidate.advertisesWiFiService) continue;
 
         double medianRSSI = [candidate medianRSSI];
