@@ -27,9 +27,7 @@ static NSString * const GXDeviceGatewayAddress = @"192.168.18.1";
 }
 
 - (void)readConnectedDeviceWithCompletion:(GXConnectedDeviceCompletion)completion {
-    [GXWiFiConnector readCurrentGatewayAddressWithCompletion:^(NSString * _Nullable gatewayAddress) {
-        completion([gatewayAddress isEqualToString:GXDeviceGatewayAddress] ? gatewayAddress : nil);
-    }];
+    [GXWiFiConnector checkDeviceAddress:GXDeviceGatewayAddress completion:completion];
 }
 
 - (void)connectToNearestDeviceWithProgress:(GXDeviceConnectionProgress)progress

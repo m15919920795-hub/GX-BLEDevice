@@ -16,8 +16,8 @@ typedef void (^GXWiFiConnectionCompletion)(NSString * _Nullable gatewayAddress, 
 
 @interface GXWiFiConnector : NSObject
 
-// 在主线程读取当前 Wi-Fi 网关，读不到时返回 nil。
-+ (void)readCurrentGatewayAddressWithCompletion:(GXWiFiGatewayCompletion)completion;
+// 当前 Wi-Fi 的网关匹配，或网关未知且设备在本地子网时，返回设备地址。
++ (void)checkDeviceAddress:(NSString *)deviceAddress completion:(GXWiFiGatewayCompletion)completion;
 
 // 在主线程申请加入设备热点，密码为空时使用开放热点，等 iOS 更新到指定的 IPv4 网关。
 - (void)joinNetworkWithSSID:(NSString *)ssid

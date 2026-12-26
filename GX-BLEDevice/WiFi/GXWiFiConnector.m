@@ -4,6 +4,9 @@
 #import <NetworkExtension/NetworkExtension.h>
 #import <arpa/inet.h>
 #import <netinet/in.h>
+#import <ifaddrs.h>
+#import <net/if.h>
+#import <string.h>
 
 NSErrorDomain const GXWiFiErrorDomain = @"GXWiFiErrorDomain";
 
@@ -42,6 +45,36 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
     return gatewayAddress;
 }
 
+// 仅检查当前 Wi-Fi 路径的接口，避免误用蜂窝网络或 VPN 的地址。
+static BOOL GXDeviceOnWiFiSubnet(nw_path_t path, NSString *deviceAddress) {
+    struct in_addr device;
+    if (!path || inet_pton(AF_INET, deviceAddress.UTF8String, &device) != 1) return NO;
+
+    struct ifaddrs *addresses = NULL;
+    if (getifaddrs(&addresses) != 0) return NO;
+    __block BOOL matched = NO;
+    nw_path_enumerate_interfaces(path, ^bool(nw_interface_t interface) {
+        if (nw_interface_get_type(interface) != nw_interface_type_wifi) return true;
+        const char *name = nw_interface_get_name(interface);
+        if (!name) return true;
+
+        for (struct ifaddrs *entry = addresses; entry; entry = entry->ifa_next) {
+            if (!(entry->ifa_flags & IFF_UP) || !entry->ifa_addr || !entry->ifa_netmask ||
+                entry->ifa_addr->sa_family != AF_INET || strcmp(entry->ifa_name, name) != 0) continue;
+
+            in_addr_t local = ((struct sockaddr_in *)entry->ifa_addr)->sin_addr.s_addr;
+            in_addr_t mask = ((struct sockaddr_in *)entry->ifa_netmask)->sin_addr.s_addr;
+            if (mask && local != device.s_addr && (local & mask) == (device.s_addr & mask)) {
+                matched = YES;
+                return false;
+            }
+        }
+        return true;
+    });
+    freeifaddrs(addresses);
+    return matched;
+}
+
 @interface GXWiFiConnector ()
 
 @property (nonatomic, strong, nullable) nw_path_monitor_t gatewayMonitor;
@@ -64,17 +97,18 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
     }
 }
 
-// 只读 Wi-Fi 接口上的网关。初始路由为空时，给 iOS 一点时间返回地址。
-+ (void)readCurrentGatewayAddressWithCompletion:(GXWiFiGatewayCompletion)completion {
+// 等待 Wi-Fi 路由更新。明确读到其他网关时，不使用子网推断。
++ (void)checkDeviceAddress:(NSString *)deviceAddress completion:(GXWiFiGatewayCompletion)completion {
     nw_path_monitor_t monitor = nw_path_monitor_create_with_type(nw_interface_type_wifi);
     __weak nw_path_monitor_t weakMonitor = monitor;
     __block BOOL completed = NO;
+    __block nw_path_t latestPath = nil;
 
     nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+        if (completed) return;
+        latestPath = path;
         NSString *gatewayAddress = GXIPv4GatewayAddress(path);
-        if (completed || gatewayAddress == nil) {
-            return;
-        }
+        if (![gatewayAddress isEqualToString:deviceAddress]) return;
 
         nw_path_monitor_t activeMonitor = weakMonitor;
         if (activeMonitor == nil) {
@@ -93,7 +127,9 @@ static NSString * _Nullable GXIPv4GatewayAddress(nw_path_t path) {
         if (!completed) {
             completed = YES;
             nw_path_monitor_cancel(monitor);
-            completion(nil);
+            BOOL onSubnet = latestPath && !GXIPv4GatewayAddress(latestPath) &&
+                GXDeviceOnWiFiSubnet(latestPath, deviceAddress);
+            completion(onSubnet ? deviceAddress : nil);
         }
     });
 }

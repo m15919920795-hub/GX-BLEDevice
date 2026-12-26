@@ -75,10 +75,7 @@
                  forControlEvents:UIControlEventTouchUpInside];
     self.previewButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     self.previewButton.titleLabel.adjustsFontForContentSizeCategory = YES;
-    self.previewButton.hidden = YES;
-    NSLayoutConstraint *previewHeight = [self.previewButton.heightAnchor constraintGreaterThanOrEqualToConstant:44];
-    previewHeight.priority = UILayoutPriorityDefaultHigh;
-    previewHeight.active = YES;
+    [self.previewButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
 
     UIButton *settings = [UIButton buttonWithType:UIButtonTypeSystem];
     [settings setTitle:@"蓝牙 Wi-Fi 设置" forState:UIControlStateNormal];
@@ -171,14 +168,13 @@
         BOOL hadConnection = controller.gatewayAddress != nil;
         [controller updateConnectedGatewayAddress:gatewayAddress];
         if (hadConnection && gatewayAddress == nil) {
-            controller.statusLabel.text = @"设备 Wi-Fi 已断开，请重新连接。";
+            controller.statusLabel.text = @"请确认手机已连接设备 Wi-Fi，再点「查看图像」。";
         }
     }];
 }
 
 - (void)updateConnectedGatewayAddress:(NSString * _Nullable)gatewayAddress {
     self.gatewayAddress = gatewayAddress;
-    self.previewButton.hidden = gatewayAddress == nil;
     if (gatewayAddress != nil) {
         self.statusLabel.text = [NSString stringWithFormat:@"设备 Wi-Fi 已连接（%@）", gatewayAddress];
     }
@@ -187,6 +183,7 @@
 // 本次连接结束前禁用按钮，防止重复扫描。设备网关就绪后直接进入预览。
 - (void)connectButtonTapped:(UIButton *)sender {
     sender.enabled = NO;
+    self.previewButton.enabled = NO;
     self.gatewayRefresh = nil;
     self.previewPending = NO;
     [self updateConnectedGatewayAddress:nil];
@@ -197,6 +194,7 @@
     } completion:^(NSString * _Nullable gatewayAddress, NSError * _Nullable error) {
         GXConnectionViewController *controller = weakSelf;
         controller.connectButton.enabled = YES;
+        controller.previewButton.enabled = YES;
         [controller updateConnectedGatewayAddress:gatewayAddress];
         if (gatewayAddress != nil) {
             [controller presentImagePreviewForHost:gatewayAddress];
@@ -211,7 +209,7 @@
 }
 
 - (void)verifyGatewayAndOpenPreview {
-    if (self.gatewayAddress == nil || !self.connectButton.enabled || self.presentedViewController != nil) {
+    if (!self.connectButton.enabled || self.presentedViewController != nil) {
         return;
     }
 
@@ -220,7 +218,8 @@
     self.previewButton.enabled = NO;
     __weak typeof(self) weakSelf = self;
 
-    // 以点击时读到的网关为准，避免用缓存地址向已经切换的网络取 Key。
+    self.statusLabel.text = @"正在检查设备 Wi-Fi…";
+    // 每次点击都重新检查当前 Wi-Fi，首页刷新结果仅用于提示。
     [self.connectionCoordinator readConnectedDeviceWithCompletion:^(NSString * _Nullable gatewayAddress) {
         GXConnectionViewController *controller = weakSelf;
         controller.connectButton.enabled = YES;
@@ -228,7 +227,7 @@
         [controller updateConnectedGatewayAddress:gatewayAddress];
 
         if (gatewayAddress == nil) {
-            controller.statusLabel.text = @"设备 Wi-Fi 已断开，请重新连接。";
+            controller.statusLabel.text = @"请确认手机已连接设备 Wi-Fi，再点「查看图像」。";
             return;
         }
 
