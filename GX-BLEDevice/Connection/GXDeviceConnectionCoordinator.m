@@ -36,16 +36,17 @@ static NSString * const GXDeviceGatewayAddress = @"192.168.18.1";
                                completion:(GXDeviceConnectionCompletion)completion {
     progress(@"正在搜索附近的设备…");
     __weak typeof(self) weakSelf = self;
-    [self.scanner scanForNearestDeviceWithCompletion:^(CBCentralManager *central, CBPeripheral *device, NSError *error) {
-        if (!device) {
+    [self.scanner scanForNearestDeviceWithCompletion:^(CBCentralManager *central, CBPeripheral *device,
+                                                      NSString *ssid, NSError *error) {
+        if (!device || !ssid.length) {
             completion(nil, error);
             return;
         }
 
         GXBLEWiFiClient *client = weakSelf.client;
         client.onChange = progress;
-        [client readCredentialsFromDevice:device central:central
-                               completion:^(NSString *ssid, NSString *password, NSString *failure) {
+        [client readPasswordFromDevice:device central:central
+                            completion:^(NSString *password, NSString *failure) {
             weakSelf.client.onChange = nil;
             if (failure) {
                 NSError *readError = [NSError errorWithDomain:GXBLEScanErrorDomain

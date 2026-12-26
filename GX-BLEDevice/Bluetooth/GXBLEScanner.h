@@ -17,11 +17,12 @@ typedef NS_ENUM(NSInteger, GXBLEScanErrorCode) {
 
 typedef void (^GXBLEScanCompletion)(CBCentralManager * _Nullable central,
                                     CBPeripheral * _Nullable device,
+                                    NSString * _Nullable ssid,
                                     NSError * _Nullable error);
 
 @interface GXBLEScanner : NSObject
 
-// 扫描成功后将管理器和选中的外设交给调用方连接。
+// 返回同一外设及其广播中的完整 Wi-Fi 名称。
 - (void)scanForNearestDeviceWithCompletion:(GXBLEScanCompletion)completion;
 
 @end

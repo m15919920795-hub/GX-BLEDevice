@@ -3,7 +3,7 @@
 
 @class CBCentralManager, CBPeripheral, CBUUID;
 
-typedef void (^GXCredentialsCompletion)(NSString *ssid, NSString *password, NSString *failure);
+typedef void (^GXPasswordCompletion)(NSString *password, NSString *failure);
 
 // 所有回调均在主线程执行。
 @interface GXBLEWiFiClient : NSObject
@@ -13,9 +13,9 @@ typedef void (^GXCredentialsCompletion)(NSString *ssid, NSString *password, NSSt
 @property (nonatomic, readonly) BOOL ready;
 @property (nonatomic, readonly) BOOL busy;
 + (CBUUID *)serviceUUID;
-- (void)readCredentialsFromDevice:(CBPeripheral *)device
-                          central:(CBCentralManager *)central
-                       completion:(GXCredentialsCompletion)completion;
+- (void)readPasswordFromDevice:(CBPeripheral *)device
+                       central:(CBCentralManager *)central
+                    completion:(GXPasswordCompletion)completion;
 - (void)scan;
 - (void)connectAtIndex:(NSUInteger)index;
 - (void)send:(GXWiFiCommand)command value:(NSString *)value;

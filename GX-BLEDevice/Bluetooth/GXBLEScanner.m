@@ -12,6 +12,8 @@ static const NSInteger GXUnavailableRSSI = 127;
 @interface GXBLEScanCandidate : NSObject
 
 @property (nonatomic, strong) CBPeripheral *device;
+@property (nonatomic, copy) NSString *localName;
+@property (nonatomic) BOOL advertisesWiFiService;
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *RSSISamples;
 
 - (double)medianRSSI;
@@ -121,12 +123,12 @@ static const NSInteger GXUnavailableRSSI = 127;
     });
 }
 
-// 广播只用于发现设备，Wi-Fi 名称由连接后的查询应答提供。
+// 同一外设的 Local Name 和服务 UUID 可能分次上报，按外设标识归集。
 - (void)centralManager:(CBCentralManager *)central
 didDiscoverPeripheral:(CBPeripheral *)peripheral
     advertisementData:(NSDictionary<NSString *, id> *)advertisementData
                  RSSI:(NSNumber *)RSSI {
-    if (!self.scanning || RSSI.integerValue == GXUnavailableRSSI) {
+    if (!self.scanning || central != self.centralManager) {
         return;
     }
 
@@ -134,18 +136,23 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
     NSNumber *connectable = advertisementData[CBAdvertisementDataIsConnectable];
     if (connectable && !connectable.boolValue) return;
     if (!candidate) {
-        NSString *name = advertisementData[CBAdvertisementDataLocalNameKey] ?: peripheral.name;
-        NSArray *services = advertisementData[CBAdvertisementDataServiceUUIDsKey];
-        if (![name hasPrefix:GXDeviceNamePrefix] && ![services containsObject:GXBLEWiFiClient.serviceUUID]) {
-            return;
-        }
-
         candidate = [[GXBLEScanCandidate alloc] init];
         candidate.device = peripheral;
         candidate.RSSISamples = [NSMutableArray array];
         self.candidates[peripheral.identifier] = candidate;
     }
-    [candidate.RSSISamples addObject:RSSI];
+
+    NSArray *services = advertisementData[CBAdvertisementDataServiceUUIDsKey];
+    if ([services containsObject:GXBLEWiFiClient.serviceUUID]) {
+        candidate.advertisesWiFiService = YES;
+    }
+    NSString *localName = advertisementData[CBAdvertisementDataLocalNameKey];
+    if (localName.length && [localName lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 32) {
+        candidate.localName = localName;
+    }
+    if (RSSI.integerValue != GXUnavailableRSSI) {
+        [candidate.RSSISamples addObject:RSSI];
+    }
 }
 
 - (void)finishWithStrongestCandidate {
@@ -153,6 +160,10 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
     double strongestRSSI = 0.0;
 
     for (GXBLEScanCandidate *candidate in self.candidates.objectEnumerator) {
+        NSString *name = candidate.localName;
+        if (!name.length || !candidate.RSSISamples.count || [name isEqualToString:GXDeviceNamePrefix]) continue;
+        if (![name hasPrefix:GXDeviceNamePrefix] && !candidate.advertisesWiFiService) continue;
+
         double medianRSSI = [candidate medianRSSI];
         BOOL winsTie = strongest != nil && medianRSSI == strongestRSSI
             && [candidate.device.identifier.UUIDString compare:strongest.device.identifier.UUIDString options:NSLiteralSearch] == NSOrderedAscending;
@@ -165,22 +176,22 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
 
     if (strongest == nil) {
         [self finishWithErrorCode:GXBLEScanErrorNoDevice
-                         message:@"未找到附近的 FPV 设备。请确认设备已开机，再试一次。"];
+                         message:@"未找到广播完整 Wi-Fi 名称的 FPV 设备，请确认设备已开机后重试。"];
         return;
     }
 
-    [self finishWithDevice:strongest.device error:nil];
+    [self finishWithCandidate:strongest error:nil];
 }
 
 - (void)finishWithErrorCode:(GXBLEScanErrorCode)code message:(NSString *)message {
     NSError *error = [NSError errorWithDomain:GXBLEScanErrorDomain
                                          code:code
                                      userInfo:@{ NSLocalizedDescriptionKey: message }];
-    [self finishWithDevice:nil error:error];
+    [self finishWithCandidate:nil error:error];
 }
 
 // 先停止扫描并清理本次数据，再回调上层，用户可以安全地重新搜索。
-- (void)finishWithDevice:(CBPeripheral * _Nullable)device error:(NSError * _Nullable)error {
+- (void)finishWithCandidate:(GXBLEScanCandidate * _Nullable)candidate error:(NSError * _Nullable)error {
     GXBLEScanCompletion completion = self.completion;
     self.completion = nil;
     self.scanIdentifier = nil;
@@ -195,7 +206,7 @@ didDiscoverPeripheral:(CBPeripheral *)peripheral
     central.delegate = nil;
     self.centralManager = nil;
     if (completion != nil) {
-        completion(device ? central : nil, device, error);
+        completion(candidate ? central : nil, candidate.device, candidate.localName, error);
     }
 }
 
