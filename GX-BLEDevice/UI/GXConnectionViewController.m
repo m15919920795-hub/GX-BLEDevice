@@ -12,7 +12,6 @@
 @property (nonatomic, strong) GXDeviceConnectionCoordinator *connectionCoordinator;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *connectButton;
-@property (nonatomic, strong) UIButton *previewButton;
 @property (nonatomic, copy, nullable) NSString *gatewayAddress;
 @property (nonatomic, strong, nullable) NSUUID *gatewayRefresh;
 @property (nonatomic, strong, nullable) BKUDPCommandManager *commandManager;
@@ -59,7 +58,7 @@
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
 
     self.connectButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [self.connectButton setTitle:@"搜索特定设备" forState:UIControlStateNormal];
+    [self.connectButton setTitle:@"连接并看图" forState:UIControlStateNormal];
     [self.connectButton addTarget:self
                            action:@selector(connectButtonTapped:)
                  forControlEvents:UIControlEventTouchUpInside];
@@ -67,15 +66,6 @@
     self.connectButton.titleLabel.adjustsFontForContentSizeCategory = YES;
     self.connectButton.contentEdgeInsets = UIEdgeInsetsMake(10, 24, 10, 24);
     [self.connectButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
-
-    self.previewButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [self.previewButton setTitle:@"查看图像" forState:UIControlStateNormal];
-    [self.previewButton addTarget:self
-                           action:@selector(previewButtonTapped:)
-                 forControlEvents:UIControlEventTouchUpInside];
-    self.previewButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
-    self.previewButton.titleLabel.adjustsFontForContentSizeCategory = YES;
-    [self.previewButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
 
     UIButton *settings = [UIButton buttonWithType:UIButtonTypeSystem];
     [settings setTitle:@"蓝牙 Wi-Fi 设置" forState:UIControlStateNormal];
@@ -86,7 +76,6 @@
         titleLabel,
         self.statusLabel,
         self.connectButton,
-        self.previewButton,
         settings,
     ]];
     content.translatesAutoresizingMaskIntoConstraints = NO;
@@ -168,7 +157,7 @@
         BOOL hadConnection = controller.gatewayAddress != nil;
         [controller updateConnectedGatewayAddress:gatewayAddress];
         if (hadConnection && gatewayAddress == nil) {
-            controller.statusLabel.text = @"请确认手机已连接设备 Wi-Fi，再点「查看图像」。";
+            controller.statusLabel.text = @"请开启设备，点击「连接并看图」重新连接。";
         }
     }];
 }
@@ -180,59 +169,45 @@
     }
 }
 
-// 本次连接结束前禁用按钮，防止重复扫描。设备网关就绪后直接进入预览。
 - (void)connectButtonTapped:(UIButton *)sender {
-    sender.enabled = NO;
-    self.previewButton.enabled = NO;
+    [self openPreviewAllowingScan:YES];
+}
+
+// 点击时重新检查 Wi-Fi。系统弹窗结束后只复核网络，避免再次触发配网。
+- (void)openPreviewAllowingScan:(BOOL)allowScan {
+    if (!self.connectButton.enabled || self.presentedViewController != nil) return;
+
     self.gatewayRefresh = nil;
     self.previewPending = NO;
-    [self updateConnectedGatewayAddress:nil];
-    __weak typeof(self) weakSelf = self;
-
-    [self.connectionCoordinator connectToNearestDeviceWithProgress:^(NSString *message) {
-        weakSelf.statusLabel.text = message;
-    } completion:^(NSString * _Nullable gatewayAddress, NSError * _Nullable error) {
-        GXConnectionViewController *controller = weakSelf;
-        controller.connectButton.enabled = YES;
-        controller.previewButton.enabled = YES;
-        [controller updateConnectedGatewayAddress:gatewayAddress];
-        if (gatewayAddress != nil) {
-            [controller presentImagePreviewForHost:gatewayAddress];
-        } else {
-            [controller showConnectionError:error];
-        }
-    }];
-}
-
-- (void)previewButtonTapped:(UIButton *)sender {
-    [self verifyGatewayAndOpenPreview];
-}
-
-- (void)verifyGatewayAndOpenPreview {
-    if (!self.connectButton.enabled || self.presentedViewController != nil) {
-        return;
-    }
-
-    self.gatewayRefresh = nil;
     self.connectButton.enabled = NO;
-    self.previewButton.enabled = NO;
-    __weak typeof(self) weakSelf = self;
-
     self.statusLabel.text = @"正在检查设备 Wi-Fi…";
-    // 每次点击都重新检查当前 Wi-Fi，首页刷新结果仅用于提示。
+    __weak typeof(self) weakSelf = self;
     [self.connectionCoordinator readConnectedDeviceWithCompletion:^(NSString * _Nullable gatewayAddress) {
         GXConnectionViewController *controller = weakSelf;
-        controller.connectButton.enabled = YES;
-        controller.previewButton.enabled = YES;
-        [controller updateConnectedGatewayAddress:gatewayAddress];
-
-        if (gatewayAddress == nil) {
-            controller.statusLabel.text = @"请确认手机已连接设备 Wi-Fi，再点「查看图像」。";
+        if (!controller) return;
+        if (gatewayAddress || !allowScan) {
+            [controller finishConnectionWithAddress:gatewayAddress error:nil];
             return;
         }
 
-        [controller presentImagePreviewForHost:gatewayAddress];
+        [controller.connectionCoordinator connectToNearestDeviceWithProgress:^(NSString *message) {
+            weakSelf.statusLabel.text = message;
+        } completion:^(NSString * _Nullable address, NSError * _Nullable error) {
+            [weakSelf finishConnectionWithAddress:address error:error];
+        }];
     }];
+}
+
+- (void)finishConnectionWithAddress:(NSString * _Nullable)address error:(NSError * _Nullable)error {
+    self.connectButton.enabled = YES;
+    [self updateConnectedGatewayAddress:address];
+    if (address) {
+        [self presentImagePreviewForHost:address];
+    } else if (error) {
+        [self showConnectionError:error];
+    } else {
+        self.statusLabel.text = @"请开启设备，点击「连接并看图」重新连接。";
+    }
 }
 
 - (void)presentImagePreviewForHost:(NSString *)host {
@@ -319,8 +294,7 @@
     }
 
     if (self.previewPending && self.connectButton.enabled) {
-        self.previewPending = NO;
-        [self verifyGatewayAndOpenPreview];
+        [self openPreviewAllowingScan:NO];
     }
 }
 
