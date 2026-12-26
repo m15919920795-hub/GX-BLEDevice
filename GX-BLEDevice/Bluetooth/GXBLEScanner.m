@@ -6,7 +6,7 @@
 NSErrorDomain const GXBLEScanErrorDomain = @"GXBLEScanErrorDomain";
 
 static NSString * const GXDeviceNamePrefix = @"FPV-Drone-";
-static const NSTimeInterval GXScanDuration = 3.0;
+static const NSTimeInterval GXScanDuration = 2.0;
 static const NSInteger GXUnavailableRSSI = 127;
 
 @interface GXBLEScanCandidate : NSObject
